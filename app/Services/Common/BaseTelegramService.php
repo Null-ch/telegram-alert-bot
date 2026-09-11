@@ -4,6 +4,7 @@ namespace App\Services\Common;
 
 use GuzzleHttp\Client;
 use App\DTO\MailingDTO;
+use App\Models\Mailing;
 use App\Jobs\SendMailingJob;
 use App\Enums\ChatType;
 use App\DTO\ApiResponseDTO;
@@ -650,6 +651,9 @@ class BaseTelegramService implements TelegramServiceInterface
      * SendMailingJob в очереди. Ошибка в одном чате не прерывает остальные —
      * каждый чат обрабатывается независимо и фиксируется в sent_chats/failed_chats.
      *
+     * При $isRetry = true результаты не перезаписывают запись целиком, а мёрджатся
+     * с уже сохранёнными sent_chats/failed_chats (см. recordRetryResults).
+     *
      * @param  int[]  $chatIds
      */
     public function processMailing(
@@ -660,6 +664,7 @@ class BaseTelegramService implements TelegramServiceInterface
         ?string $filePath = null,
         ?string $fileOriginalName = null,
         ?string $fileMimeType = null,
+        bool $isRetry = false,
     ): void {
         $storedFile = null;
 
@@ -673,6 +678,54 @@ class BaseTelegramService implements TelegramServiceInterface
             );
         }
 
+        [$sentChats, $failedChats] = $this->sendToChats($mailingId, $tag, $message, $chatIds, $storedFile);
+
+        if ($isRetry) {
+            $this->baseMailingService->recordRetryResults($mailingId, $sentChats, $failedChats);
+        } else {
+            $this->baseMailingService->recordResults($mailingId, $sentChats, $failedChats);
+        }
+
+        if ($filePath) {
+            Storage::disk('local')->delete($filePath);
+        }
+    }
+
+    /**
+     * Ставит в очередь повторную отправку рассылки только в те чаты, где ранее
+     * произошла ошибка. Файл (если был) к этому моменту уже удалён, поэтому
+     * повторно отправляется только текст сообщения.
+     */
+    public function retryMailing(int $mailingId): void
+    {
+        $mailing = Mailing::findOrFail($mailingId);
+
+        $failedChatIds = array_column($mailing->failed_chats ?? [], 'id');
+
+        if (empty($failedChatIds)) {
+            return;
+        }
+
+        $mailing->update(['status' => Mailing::STATUS_QUEUED]);
+
+        SendMailingJob::dispatch(
+            $mailingId,
+            $mailing->account,
+            $mailing->message,
+            $failedChatIds,
+            isRetry: true,
+        );
+    }
+
+    /**
+     * Отправляет сообщение/документ в каждый чат из списка независимо от результата
+     * остальных и возвращает списки успешных и неуспешных отправок.
+     *
+     * @param  int[]  $chatIds
+     * @return array{0: array<int, array{id: int, title: ?string, chat_id: ?string}>, 1: array<int, array{id: int, title: ?string, chat_id: ?string, error: string}>}
+     */
+    private function sendToChats(int $mailingId, string $tag, string $message, array $chatIds, ?UploadedFile $storedFile): array
+    {
         $sentChats = [];
         $failedChats = [];
 
@@ -711,11 +764,7 @@ class BaseTelegramService implements TelegramServiceInterface
             }
         }
 
-        $this->baseMailingService->recordResults($mailingId, $sentChats, $failedChats);
-
-        if ($filePath) {
-            Storage::disk('local')->delete($filePath);
-        }
+        return [$sentChats, $failedChats];
     }
 
     public function sendDocument(string $chatId, UploadedFile $file, string $tag, ?string $caption = null, ?string &$errorMessage = null): bool

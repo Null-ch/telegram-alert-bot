@@ -32,6 +32,7 @@ class SendMailingJob implements ShouldQueue
         public ?string $filePath = null,
         public ?string $fileOriginalName = null,
         public ?string $fileMimeType = null,
+        public bool $isRetry = false,
     ) {
     }
 
@@ -45,6 +46,7 @@ class SendMailingJob implements ShouldQueue
             $this->filePath,
             $this->fileOriginalName,
             $this->fileMimeType,
+            $this->isRetry,
         );
     }
 }

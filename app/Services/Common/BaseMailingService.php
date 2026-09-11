@@ -27,4 +27,13 @@ class BaseMailingService
     {
         $this->mailingRepository->recordResults($id, $sentChats, $failedChats);
     }
+
+    /**
+     * @param  array<int, array{id: int, title: ?string, chat_id: ?string}>  $retriedSentChats
+     * @param  array<int, array{id: int, title: ?string, chat_id: ?string, error: string}>  $retriedFailedChats
+     */
+    public function recordRetryResults(int $id, array $retriedSentChats, array $retriedFailedChats): void
+    {
+        $this->mailingRepository->recordRetryResults($id, $retriedSentChats, $retriedFailedChats);
+    }
 }

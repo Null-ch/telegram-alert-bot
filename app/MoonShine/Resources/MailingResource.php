@@ -13,9 +13,12 @@ use MoonShine\Laravel\Pages\Page;
 use MoonShine\Laravel\Enums\Action;
 use App\MoonShine\Pages\MailingPage;
 use MoonShine\Support\Enums\Color;
+use MoonShine\Laravel\MoonShineRequest;
 use MoonShine\UI\Components\ActionButton;
 use MoonShine\Laravel\Resources\ModelResource;
 use App\MoonShine\Pages\Mailing\MailingFormPage;
+use App\Services\Common\BaseTelegramService;
+use Illuminate\Http\RedirectResponse;
 use MoonShine\Contracts\UI\ActionButtonContract;
 use MoonShine\Contracts\UI\FieldContract;
 use App\MoonShine\Pages\Mailing\MailingIndexPage;
@@ -85,6 +88,40 @@ class MailingResource extends ModelResource
     protected function modifyCreateButton(ActionButtonContract $button): ActionButtonContract
     {
         return ActionButton::make('Создать', '/admin/page/mailing-page');
+    }
+
+    protected function detailButtons(): ListOf
+    {
+        return parent::detailButtons()->add(
+            ActionButton::make('Повторить неудачные')
+                ->icon('arrow-path')
+                ->warning()
+                ->method('retryFailed', message: 'Повторная отправка поставлена в очередь')
+                ->canSee(
+                    fn (mixed $original): bool => $original instanceof Mailing
+                        && ! $original->isQueued()
+                        && $original->has_errors
+                )
+                ->withConfirm(
+                    title: 'Повторить отправку в чаты с ошибками?',
+                    content: fn (mixed $original): string => $original instanceof Mailing
+                        ? 'Сообщение будет отправлено повторно в ' . count($original->failed_chats ?? []) . ' чат(ов), где ранее произошла ошибка.'
+                        : '',
+                )
+        );
+    }
+
+    /**
+     * Обработчик кнопки "Повторить неудачные" на странице просмотра рассылки:
+     * ставит в очередь повторную отправку только в чаты из failed_chats.
+     */
+    public function retryFailed(MoonShineRequest $request): RedirectResponse
+    {
+        $id = (int) $request->getItemID();
+
+        app(BaseTelegramService::class)->retryMailing($id);
+
+        return redirect($this->getDetailPageUrl($id));
     }
 
     private function errorsBadgeColor(): \Closure
