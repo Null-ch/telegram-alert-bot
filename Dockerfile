@@ -20,6 +20,7 @@ COPY docker/apache.conf /etc/apache2/sites-available/000-default.conf
 RUN printf 'Listen 127.0.0.1:18082\n' > /etc/apache2/ports.conf
 COPY --from=composer /usr/bin/composer /usr/local/bin/composer
 COPY . .
-RUN COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader \
+RUN mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/testing storage/framework/views storage/logs storage/app/public storage/app/private \
+    && COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader \
     && chown -R www-data:www-data storage bootstrap/cache
 COPY --from=assets /app/public/build ./public/build
