@@ -6,8 +6,8 @@ services:
     environment:
       APP_DEBUG: 'false'
     volumes:
-      - ./.env:/var/www/html/.env:ro
-      - ./storage:/var/www/html/storage
+      - ${ALERT_BOT_ENV_FILE:-./.env}:/var/www/html/.env:ro
+      - ${ALERT_BOT_STORAGE_DIR:-./storage}:/var/www/html/storage
     healthcheck:
       test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:18082/up') === false ? 1 : 0);"]
       interval: 15s
