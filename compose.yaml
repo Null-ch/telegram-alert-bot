@@ -3,6 +3,8 @@ services:
     build: .
     restart: unless-stopped
     network_mode: host
+    environment:
+      APP_DEBUG: 'false'
     volumes:
       - ./.env:/var/www/html/.env:ro
       - ./storage:/var/www/html/storage
