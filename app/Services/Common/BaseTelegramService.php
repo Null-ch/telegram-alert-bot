@@ -51,6 +51,7 @@ class BaseTelegramService implements TelegramServiceInterface
         $this->client = new Client([
             'timeout' => 30,
             'connect_timeout' => 10,
+            'force_ip_resolve' => 'v4',
             'read_timeout' => 30,
             'verify' => true,
         ]);
@@ -545,12 +546,18 @@ class BaseTelegramService implements TelegramServiceInterface
 
             return true;
         } catch (\Throwable $e) {
-            $errorMessage = $e->getMessage();
+            $errorMessage = $this->redactTelegramToken($e->getMessage());
             $logMessage = "Chat ID: {$chatId}, botName {$botName} Ошибка: {$errorMessage}\n";
-            Log::error('Message: ' . $errorMessage . ' ' . $logMessage);
+            Log::error($logMessage);
 
             return false;
         }
+    }
+
+    private function redactTelegramToken(string $message): string
+    {
+        return preg_replace('~\d+(?::|%3A)[a-zA-Z0-9_-]{20,}~i', '[REDACTED]', $message)
+            ?? 'Telegram request failed';
     }
 
     public function getAdminChatId(): string
@@ -801,7 +808,7 @@ class BaseTelegramService implements TelegramServiceInterface
 
             return true;
         } catch (\Throwable $e) {
-            $errorMessage = $e->getMessage();
+            $errorMessage = $this->redactTelegramToken($e->getMessage());
             Log::error("Chat ID: {$chatId}, botName {$tag} Ошибка отправки документа: {$errorMessage}");
 
             return false;
